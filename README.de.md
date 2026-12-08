@@ -40,7 +40,7 @@ Cadence ist eine native macOS-App, die den Ton deiner Meeting-App (Teams, Zoom, 
 ## Bauen & starten
 
 ```bash
-git clone https://github.com/robinvonmises/cadence.git
+git clone https://github.com/wayne-vo/cadence.git
 cd cadence
 ./scripts/build-app.sh
 open build/Cadence.app
