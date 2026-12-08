@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/robinvonmises/cadence/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/robinvonmises/cadence?label=download&color=8b5cf6"></a>
+  <a href="https://github.com/wayne-vo/cadence/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/wayne-vo/cadence?label=download&color=8b5cf6"></a>
   <img alt="macOS 14.4+" src="https://img.shields.io/badge/macOS-14.4%2B-black?logo=apple">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-5.10-F05138?logo=swift&logoColor=white">
   <img alt="100% on-device" src="https://img.shields.io/badge/100%25-on--device-22c55e">
@@ -46,7 +46,7 @@ Cadence records your meeting app's audio and your microphone as **two separate t
 
 ## Install
 
-1. Download **Cadence.zip** from the [latest release](https://github.com/robinvonmises/cadence/releases/latest) and move `Cadence.app` to *Applications*.
+1. Download **Cadence.zip** from the [latest release](https://github.com/wayne-vo/cadence/releases/latest) and move `Cadence.app` to *Applications*.
 2. The build is **not notarized** yet, so the first launch is blocked. Right-click the app and choose **Open**, or run:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Cadence.app
@@ -86,7 +86,7 @@ Cadence uses macOS Core Audio process taps, so it needs **no screen recording**.
 ## Build from source
 
 ```bash
-git clone https://github.com/robinvonmises/cadence.git
+git clone https://github.com/wayne-vo/cadence.git
 cd cadence
 ./scripts/build-app.sh          # Release build → build/Cadence.app (ad-hoc signed)
 open build/Cadence.app
