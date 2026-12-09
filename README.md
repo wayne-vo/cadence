@@ -13,6 +13,7 @@
   <a href="https://github.com/wayne-vo/cadence/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/wayne-vo/cadence?label=download&color=8b5cf6"></a>
   <img alt="macOS 14.4+" src="https://img.shields.io/badge/macOS-14.4%2B-black?logo=apple">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-5.10-F05138?logo=swift&logoColor=white">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="100% on-device" src="https://img.shields.io/badge/100%25-on--device-22c55e">
 </p>
 
@@ -152,3 +153,7 @@ Everything stays on your Mac: audio, transcripts, summaries, people and voice pr
 ## Legal note
 
 Recording conversations without consent is illegal in many jurisdictions. In Germany it is a criminal offence under § 201 StGB, and the GDPR applies to personal data. Cadence reminds you to ask before every recording and logs the confirmation, but the responsibility is yours.
+
+## License
+
+[MIT](LICENSE)

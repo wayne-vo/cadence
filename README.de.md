@@ -138,3 +138,7 @@ Ablauf: **Tap/Mikrofon → 48 kHz mono → M4A** und parallel **→ 16 kHz → A
 ## Rechtlicher Hinweis
 
 Das Aufzeichnen nicht öffentlich gesprochener Worte ohne Einwilligung ist in Deutschland strafbar (§ 201 StGB); für personenbezogene Daten gilt die DSGVO. Cadence erinnert dich vor jeder Aufnahme daran und dokumentiert die Bestätigung. Die Verantwortung liegt bei dir.
+
+## Lizenz
+
+[MIT](LICENSE)
