@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release-Tag, an den die App gehängt wird (z. B. v0.1.0)
+        description: Release-Tag (z. B. v0.4.0); fehlt er, wird er auf dem gewählten Branch angelegt
         required: true
 
 permissions:
@@ -21,7 +21,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      # Gibt es den Tag schon, wird genau dieser Stand gebaut. Sonst (manueller
+      # Start ohne vorher gepushten Tag) wird der gewählte Branch gebaut und der
+      # Tag beim Anlegen des Release auf diesen Commit gesetzt.
+      - name: Tag auschecken oder neu anlegen
+        run: |
+          case "$TAG" in v*) ;; *) TAG="v$TAG"; echo "TAG=$TAG" >> "$GITHUB_ENV" ;; esac
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git checkout -q "refs/tags/$TAG"
+            echo "Baue vorhandenen Tag $TAG"
+          else
+            echo "Tag $TAG gibt es noch nicht: baue $(git rev-parse --short HEAD) von ${{ github.ref_name }} und lege den Tag beim Release an"
+          fi
+          echo "TARGET_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Version setzen
         run: |
@@ -46,5 +60,5 @@ jobs:
           else
             NOTES=".github/release-notes/$TAG.md"
             if [ -f "$NOTES" ]; then ARGS=(--notes-file "$NOTES"); else ARGS=(--generate-notes); fi
-            gh release create "$TAG" build/Cadence.zip --title "Cadence ${TAG#v}" "${ARGS[@]}"
+            gh release create "$TAG" build/Cadence.zip --target "$TARGET_SHA" --title "Cadence ${TAG#v}" "${ARGS[@]}"
           fi
