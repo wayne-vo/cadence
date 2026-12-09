@@ -19,6 +19,18 @@ final class SystemAudioTap {
     private(set) var format: AVAudioFormat?
     private(set) var isRunning = false
     private let lastBuffer = Locked(Date())
+    private let lastSound = Locked(Date())
+    /// Die gewählte App hatte beim Start noch keinen Audioprozess (z. B. Web-App vor dem Beitritt);
+    /// dann läuft vorübergehend der Ton aller Apps, bis die App selbst Ton ausgibt.
+    private(set) var isFallbackToAllApps = false
+
+    /// Sekunden, seit der Tap zuletzt etwas anderes als exakte Nullen geliefert hat.
+    /// Dauerhaft exakte Stille, während Apps Ton ausgeben, heißt meist: fehlende Erlaubnis
+    /// „Systemaudioaufnahme“ oder ein hängender Tap.
+    var secondsSinceSound: Double {
+        guard isRunning else { return 0 }
+        return Date().timeIntervalSince(lastSound.withLock { $0 })
+    }
 
     /// Sekunden seit dem letzten Audio-Zyklus. Ein Tap liefert auch bei Stille laufend Daten;
     /// bleibt er aus, ist das Gerät hängen geblieben (z. B. nach einem Bluetooth-Moduswechsel).
@@ -68,14 +80,19 @@ final class SystemAudioTap {
         let description: CATapDescription
         switch target {
         case .allSystemAudio:
-            let exclude = AudioSourceCatalog.ownProcessObject().map { [$0] } ?? []
-            description = CATapDescription(stereoGlobalTapButExcludeProcesses: exclude)
-        case .app(let bundleID, let name):
+            description = Self.globalTap()
+            isFallbackToAllApps = false
+        case .app(let bundleID, _):
             let processes = AudioSourceCatalog.audioProcessObjects(forBundlePrefix: bundleID)
-            guard !processes.isEmpty else {
-                throw CoreAudioError(String(localized: "\(name) gibt gerade keinen Ton aus oder ist nicht gestartet. Tipp: „Gesamter Systemton“ funktioniert immer."), -1)
+            if processes.isEmpty {
+                // Browser starten ihren Audio-Helfer oft erst beim Beitritt zum Meeting.
+                // Statt abzubrechen: erst alles aufnehmen, später auf die App umschalten.
+                description = Self.globalTap()
+                isFallbackToAllApps = true
+            } else {
+                description = CATapDescription(stereoMixdownOfProcesses: processes)
+                isFallbackToAllApps = false
             }
-            description = CATapDescription(stereoMixdownOfProcesses: processes)
         }
         description.uuid = UUID()
         description.name = "Cadence"
@@ -111,11 +128,15 @@ final class SystemAudioTap {
 
             // 3) IOProc: Buffer kopieren (die Originaldaten sind nur im Callback gültig)
             lastBuffer.withLock { $0 = Date() }
+            lastSound.withLock { $0 = Date() }
             let lastBuffer = self.lastBuffer
+            let lastSound = self.lastSound
             try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInputData, _, _, _ in
-                lastBuffer.withLock { $0 = Date() }
+                let now = Date()
+                lastBuffer.withLock { $0 = now }
                 guard let source = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: inInputData, deallocator: nil),
                       let copy = source.deepCopy() else { return }
+                if copy.containsSound { lastSound.withLock { $0 = now } }
                 handler(copy)
             }, "IOProc anlegen")
 
@@ -125,6 +146,11 @@ final class SystemAudioTap {
             stop()
             throw error
         }
+    }
+
+    private static func globalTap() -> CATapDescription {
+        let exclude = AudioSourceCatalog.ownProcessObject().map { [$0] } ?? []
+        return CATapDescription(stereoGlobalTapButExcludeProcesses: exclude)
     }
 
     func stop() {
@@ -155,6 +181,17 @@ extension AVAudioPCMBuffer {
             guard let data = buffer.mData else { continue }
             memset(data, 0, Int(buffer.mDataByteSize))
         }
+    }
+
+    /// Enthält der Puffer irgendetwas außer exakten Nullen? (Auch leisestes Rauschen zählt.)
+    var containsSound: Bool {
+        let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: audioBufferList))
+        for buffer in list {
+            guard let data = buffer.mData else { continue }
+            let bytes = UnsafeRawBufferPointer(start: data, count: Int(buffer.mDataByteSize))
+            if bytes.contains(where: { $0 != 0 }) { return true }
+        }
+        return false
     }
 
     /// Unabhängige Kopie, die den Callback überlebt.

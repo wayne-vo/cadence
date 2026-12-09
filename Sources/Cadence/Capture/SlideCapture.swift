@@ -43,7 +43,7 @@ final class SlideCapture {
         self.onSlide = onSlide
         detector = SlideChangeDetector()
         switch target {
-        case .app(let bundleID, _): bundlePrefixes = [bundleID]
+        case .app(let bundleID, _): bundlePrefixes = AudioSourceCatalog.bundlePrefixes(for: bundleID)
         case .allSystemAudio: bundlePrefixes = Array(AudioSourceCatalog.knownMeetingBundlePrefixes.keys)
         }
         isRunning = true
