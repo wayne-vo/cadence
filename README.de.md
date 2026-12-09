@@ -22,6 +22,7 @@ Cadence ist eine native macOS-App, die den Ton deiner Meeting-App (Teams, Zoom, 
 | 📋 **Kopieren** | Gespräch in die Zwischenablage: mit/ohne Sprecher, mit/ohne Zeitstempel (⇧⌘C), dazu Protokoll und Markdown. |
 | 🧠 **Sprechertrennung** | Nach dem Gespräch trennt [SpeakerKit](https://github.com/argmaxinc/WhisperKit) (pyannote, lokal) die Stimmen. Jede Stimme bekommt automatisch die Person, die du live am häufigsten markiert hast – ein, zwei Markierungen pro Person reichen. |
 | 🎧 **Stimmen nachher zuordnen** | Standard ab 0.3: Während des Gesprächs keine Rückfragen. Danach spielt „Wer hat gesprochen?“ pro Stimme drei kurze Hörproben, du klickst oder tippst den Namen. Live-Zuordnung lässt sich in den Einstellungen wieder einschalten. |
+| 🖼️ **Folien im Protokoll** | Neu in 0.4, standardmäßig aus. Cadence fotografiert alle paar Sekunden das Fenster der Meeting-App und behält ein Bild, sobald eine neue Folie stehen bleibt. Die Folien stehen im Transkript und in `transkript.md`/`protokoll.md` an der passenden Stelle. ⇧⌘S hält eine Folie von Hand fest. Braucht die Erlaubnis zur Bildschirmaufnahme, fotografiert aber nie den ganzen Bildschirm. |
 | 🤫 **Kein erfundenes „Vielen Dank“** | Whisper erfindet bei Stille gern „Vielen Dank.“ oder „Untertitel im Auftrag …“. Cadence ignoriert Klicks und Dauerrauschen in der Spracherkennung und verwirft solche Floskeln, wenn sie nicht deutlich gesprochen wurden. |
 | 🏢 **Parteien** | „Wir“, „Kunde“ und beliebig weitere (Partner, Dienstleister …). Personen lassen sich verschieben und umbenennen. |
 | 🎚️ **Mikrofon** | Eingangsgerät wählen oder dein Mikrofon ganz abschalten, z. B. für Podcasts oder Videos. Bleibt eine Spur stumm, warnt Cadence. |
@@ -123,7 +124,7 @@ Ablauf: **Tap/Mikrofon → 48 kHz mono → M4A** und parallel **→ 16 kHz → A
 - [x] **Live-Diarization** und Live-Stimmerkennung während des Gesprächs (0.2)
 - [x] **Stimmen nach dem Gespräch per Hörprobe zuordnen** (0.3)
 - [x] Whisper-Halluzinationen bei Stille herausfiltern (0.3)
-- [ ] **Screenshots** geteilter Präsentationen ins Protokoll
+- [x] **Screenshots** geteilter Präsentationen ins Protokoll (0.4)
 - [ ] Schwellwert der Stimmerkennung an echten Gesprächen kalibrieren (derzeit vorsichtig: Kosinus ≥ 0,62)
 - [x] **Zusammenfassung & Aufgaben** automatisch und lokal mit Apple Foundation Models (0.2)
 - [ ] Zusammenfassung auch ohne Apple Intelligence (z. B. MLX), optional per API

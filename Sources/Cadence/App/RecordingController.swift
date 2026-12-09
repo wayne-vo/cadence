@@ -35,6 +35,11 @@ final class RecordingController: ObservableObject {
     private let diarizer = DiarizationEngine()
     private let systemTap = SystemAudioTap()
     private let microphone = MicrophoneCapture()
+    private let slideCapture = SlideCapture()
+    /// Werden in dieser Aufnahme Folien fotografiert?
+    @Published private(set) var slideCaptureActive = false
+    /// Hinweis, wenn Folienbilder nicht klappen (fehlende Erlaubnis, kein Fenster).
+    @Published var slideWarning: String?
     private var systemTrack: AudioTrackRecorder?
     private var micTrack: AudioTrackRecorder?
     private var chunkContinuation: AsyncStream<SpeechChunk>.Continuation?
@@ -188,6 +193,9 @@ final class RecordingController: ObservableObject {
         startDate = Date()
         session = newSession
         self.draft = .fromDefaults()
+        if defaults.bool(forKey: SettingsKey.captureSlides) {
+            startSlideCapture(target: target, folder: folder)
+        }
         currentSpeakerID = nil
         elapsed = 0
         phase = .recording
@@ -320,6 +328,39 @@ final class RecordingController: ObservableObject {
         session = current
     }
 
+    // MARK: - Folien
+
+    private func startSlideCapture(target: SystemAudioTarget, folder: URL) {
+        if !SlideCapture.hasPermission {
+            // Fragt einmalig nach; die Erlaubnis gilt nach einem Neustart von Cadence.
+            SlideCapture.requestPermission()
+        }
+        slideCapture.start(
+            target: target, folder: folder, startDate: startDate,
+            nextFileName: { [weak self] in self?.session?.nextScreenshotFileName ?? "folien/folie.jpg" },
+            onSlide: { [weak self] fileName, time in
+                guard let self, var current = self.session else { return }
+                current.addScreenshot(fileName: fileName, at: time)
+                self.session = current
+            }
+        )
+        slideCaptureActive = true
+    }
+
+    /// Von Hand ein Bild des Meeting-Fensters ins Protokoll übernehmen.
+    func captureSlideNow() async {
+        guard isRecording else { return }
+        if !slideCapture.isRunning, let current = session {
+            startSlideCapture(target: systemTarget, folder: store.folder(for: current))
+        }
+        let saved = await slideCapture.captureNow()
+        if !saved {
+            slideWarning = slideCapture.permissionProblem
+                ? String(localized: "Für Folienbilder braucht Cadence die Erlaubnis „Bildschirm- & Systemaudioaufnahme“ (Systemeinstellungen → Datenschutz & Sicherheit). Danach Cadence neu starten.")
+                : String(localized: "Kein Fenster der Meeting-App gefunden. Ist das Meeting-Fenster sichtbar?")
+        }
+    }
+
     // MARK: - Live-Aktionen
 
     var currentTime: Double { isRecording ? Date().timeIntervalSince(startDate) : elapsed }
@@ -396,6 +437,9 @@ final class RecordingController: ObservableObject {
 
         systemTap.stop()
         microphone.stop()
+        slideCapture.stop()
+        slideCaptureActive = false
+        slideWarning = nil
         systemTrack?.finish()
         micTrack?.finish()
         chunkContinuation?.finish()
@@ -590,6 +634,9 @@ final class RecordingController: ObservableObject {
     /// Prüft alle paar Sekunden, ob beide Spuren noch Ton liefern.
     private func checkAudio() {
         guard isRecording else { return }
+        if slideCapture.isRunning, slideCapture.permissionProblem, slideWarning == nil {
+            slideWarning = String(localized: "Für Folienbilder braucht Cadence die Erlaubnis „Bildschirm- & Systemaudioaufnahme“ (Systemeinstellungen → Datenschutz & Sicherheit). Danach Cadence neu starten.")
+        }
         // Systemton: Der Tap liefert auch bei Stille laufend Daten. Bleiben sie aus, hängt das
         // Gerät (z. B. Bluetooth-Moduswechsel) – dann Tap und Aggregate neu aufbauen.
         if systemTap.secondsSinceLastBuffer > 4 {

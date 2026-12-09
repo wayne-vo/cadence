@@ -141,6 +141,29 @@ public struct SessionExporter {
         return lines.joined(separator: "\n")
     }
 
+    /// Bild als Markdown, Pfad relativ zum Gesprächsordner (dort liegen transkript.md und protokoll.md).
+    private func screenshotLine(_ shot: Screenshot, number: Int) -> String {
+        let path = shot.fileName.replacingOccurrences(of: " ", with: "%20")
+        return "![\(String(localized: "Folie \(number)")) · \(TimeFormat.clock(shot.time))](\(path))"
+    }
+
+    /// Wortbeiträge mit eingeschobenen Bildschirmfotos (nach Zeit).
+    private func turnsWithScreenshots(_ line: (TurnInfo) -> String) -> String {
+        var shots = Array(session.sortedScreenshots.enumerated())
+        var out = ""
+        for turn in turns() {
+            while let first = shots.first, first.element.time <= turn.start {
+                out += screenshotLine(first.element, number: first.offset + 1) + "\n\n"
+                shots.removeFirst()
+            }
+            out += line(turn)
+        }
+        for shot in shots { out += screenshotLine(shot.element, number: shot.offset + 1) + "\n\n" }
+        return out
+    }
+
+    private typealias TurnInfo = (name: String, partyName: String?, start: Double, end: Double, text: String)
+
     private func markerLine(_ marker: Marker) -> String {
         "- `\(TimeFormat.clock(marker.time))` \(marker.kind.emoji) \(marker.text)"
     }
@@ -196,9 +219,9 @@ public struct SessionExporter {
             out += "\n\n"
         }
         out += "## \(String(localized: "Transkript"))\n\n"
-        for turn in turns() {
+        out += turnsWithScreenshots { turn in
             let party = turn.partyName.map { " (\($0))" } ?? ""
-            out += "**\(turn.name)\(party)** `\(TimeFormat.clock(turn.start))`\n\(turn.text)\n\n"
+            return "**\(turn.name)\(party)** `\(TimeFormat.clock(turn.start))`\n\(turn.text)\n\n"
         }
         return out
     }
@@ -247,8 +270,15 @@ public struct SessionExporter {
         }
 
         out += "## \(String(localized: "Gesprächsverlauf"))\n\n"
-        for turn in turns() {
-            out += "- `\(TimeFormat.clock(turn.start))` **\(turn.name):** \(turn.text)\n"
+        if session.sortedScreenshots.isEmpty {
+            for turn in turns() {
+                out += "- `\(TimeFormat.clock(turn.start))` **\(turn.name):** \(turn.text)\n"
+            }
+        } else {
+            // Mit Folien als Absätze statt Liste, damit die Bilder sauber dazwischen stehen.
+            out += turnsWithScreenshots { turn in
+                "`\(TimeFormat.clock(turn.start))` **\(turn.name):** \(turn.text)\n\n"
+            }
         }
         return out
     }

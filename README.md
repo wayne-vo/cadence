@@ -35,6 +35,7 @@ Cadence records your meeting app's audio and your microphone as **two separate t
 | ⚡️ **Live voice recognition** | New in 0.2. During the call, [SpeakerKit](https://github.com/argmaxinc/WhisperKit) (pyannote, on-device) separates the voices every few seconds. Known voices get their name right away, and one tag is enough to label a voice for the rest of the call. |
 | 🧠 **Speaker diarization** | After the call, SpeakerKit runs again over the whole recording. Each voice gets the person you tagged most often, so one or two tags per person are enough. |
 | 🎧 **Assign voices afterwards** | Default since 0.3: no speaker prompts during the call. Afterwards, "Who was speaking?" plays three short samples per voice and you pick or type a name. Live tagging can be switched back on in Settings. |
+| 🖼️ **Slides in the minutes** | New in 0.4, off by default. Cadence captures the meeting app's window every few seconds and keeps an image whenever a new slide settles on screen. The slides appear in the transcript and in `transkript.md`/`protokoll.md` at the right time. ⇧⌘S captures one manually. Needs the Screen Recording permission and never captures the whole screen. |
 | 🤫 **No made-up "Thank you"** | Whisper likes to invent "Vielen Dank." or "Thanks for watching" on silence. Cadence ignores clicks and steady noise in its voice detection and drops such phrases unless they were clearly spoken. |
 | 🔊 **Voice profiles** | Voices you've assigned are stored locally as voice fingerprints. In later meetings, known voices are filled in automatically. |
 | ✨ **Summary & action items** | New in 0.2. After the call, Apple Intelligence writes a short summary with key points, decisions and action items, fully on-device. Tick off tasks in the app, copy the summary, or find it in the minutes. Requires macOS 26 with Apple Intelligence. |
@@ -142,7 +143,7 @@ Everything stays on your Mac: audio, transcripts, summaries, people and voice pr
 - [x] Local summaries and action items with Apple Foundation Models (0.2)
 - [x] Assign voices after the call by listening to samples (0.3)
 - [x] Filter Whisper hallucinations on silence (0.3)
-- [ ] Screenshots of shared presentations in the minutes
+- [x] Screenshots of shared presentations in the minutes (0.4)
 - [ ] Calibrate the voice-matching threshold on real meetings
 - [ ] Summaries on Macs without Apple Intelligence (e.g. MLX)
 - [ ] Calendar integration: title and participants from the event, auto-start when a call begins

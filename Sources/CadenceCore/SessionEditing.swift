@@ -224,3 +224,29 @@ public extension Session {
         return picks
     }
 }
+
+// MARK: - Bildschirmfotos
+
+public extension Session {
+    var sortedScreenshots: [Screenshot] {
+        (screenshots ?? []).sorted { $0.time < $1.time }
+    }
+
+    /// Nächster freier Dateiname, z. B. `folien/folie-004.jpg`.
+    var nextScreenshotFileName: String {
+        let number = (screenshots?.count ?? 0) + 1
+        return "\(Screenshot.folderName)/" + String(format: "folie-%03d.jpg", number)
+    }
+
+    @discardableResult
+    mutating func addScreenshot(fileName: String, at time: Double) -> Screenshot {
+        let shot = Screenshot(time: time, fileName: fileName)
+        screenshots = ((screenshots ?? []) + [shot]).sorted { $0.time < $1.time }
+        return shot
+    }
+
+    mutating func removeScreenshot(_ id: UUID) {
+        screenshots?.removeAll { $0.id == id }
+        if screenshots?.isEmpty == true { screenshots = nil }
+    }
+}

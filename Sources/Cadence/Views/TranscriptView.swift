@@ -5,6 +5,8 @@ import SwiftUI
 struct TranscriptView: View {
     @Binding var session: Session
     var isLive: Bool
+    /// Gesprächsordner, in dem die Folienbilder liegen.
+    var imageFolder: URL? = nil
     var filter: String = ""
     var onSeek: ((Double) -> Void)?
     var playingTime: Double?
@@ -29,11 +31,13 @@ struct TranscriptView: View {
     private enum Item: Identifiable {
         case turn(Turn)
         case marker(Marker)
+        case screenshot(Screenshot, number: Int)
 
         var id: UUID {
             switch self {
             case .turn(let t): return t.id
             case .marker(let m): return m.id
+            case .screenshot(let s, _): return s.id
             }
         }
     }
@@ -45,6 +49,7 @@ struct TranscriptView: View {
                 || session.displayName(for: $0).localizedCaseInsensitiveContains(filter)
         }
         var markers = filter.isEmpty ? session.markers.sorted { $0.time < $1.time } : []
+        var shots = filter.isEmpty ? Array(session.sortedScreenshots.enumerated()) : []
         var result: [Item] = []
         var current: Turn?
 
@@ -59,6 +64,11 @@ struct TranscriptView: View {
                 result.append(.marker(marker))
                 markers.removeFirst()
             }
+            while let shot = shots.first, shot.element.time <= segment.start {
+                flush()
+                result.append(.screenshot(shot.element, number: shot.offset + 1))
+                shots.removeFirst()
+            }
             let name = session.displayName(for: segment)
             if var turn = current, turn.name == name, segment.start - (turn.segments.last?.end ?? 0) < 8 {
                 turn.segments.append(segment)
@@ -71,6 +81,7 @@ struct TranscriptView: View {
         }
         flush()
         result += markers.map { .marker($0) }
+        result += shots.map { .screenshot($0.element, number: $0.offset + 1) }
         return result
     }
 
@@ -98,6 +109,10 @@ struct TranscriptView: View {
                             .id(item.id)
                         case .marker(let marker):
                             MarkerRow(marker: marker, onSeek: onSeek) { session.removeMarker(marker.id) }
+                                .id(item.id)
+                        case .screenshot(let shot, let number):
+                            ScreenshotRow(screenshot: shot, number: number, url: imageFolder?.appendingPathComponent(shot.fileName),
+                                          onSeek: onSeek) { session.removeScreenshot(shot.id) }
                                 .id(item.id)
                         }
                     }
@@ -367,6 +382,62 @@ private struct MarkerRow: View {
         .contextMenu {
             if let onSeek { Button("Ab hier abspielen") { onSeek(marker.time) } }
             Button("Marker löschen", role: .destructive, action: onDelete)
+        }
+    }
+}
+
+/// Folienbild im Verlauf: Vorschau, Klick öffnet das Bild in Vorschau.app.
+private struct ScreenshotRow: View {
+    let screenshot: Screenshot
+    let number: Int
+    let url: URL?
+    let onSeek: ((Double) -> Void)?
+    let onDelete: () -> Void
+
+    @State private var image: NSImage?
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            VStack(spacing: 6) {
+                Button {
+                    if let url { NSWorkspace.shared.open(url) }
+                } label: {
+                    Group {
+                        if let image {
+                            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                        } else {
+                            RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+                                .aspectRatio(16 / 9, contentMode: .fit)
+                                .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
+                        }
+                    }
+                    .frame(maxWidth: 420)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .help("In Vorschau öffnen")
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.on.rectangle")
+                    Text("Folie \(number)")
+                    Text(TimeFormat.clock(screenshot.time)).monospacedDigit()
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .contextMenu {
+            if let url { Button("In Vorschau öffnen") { NSWorkspace.shared.open(url) } }
+            if let url { Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+            if let onSeek { Button("Ab hier abspielen") { onSeek(screenshot.time) } }
+            Divider()
+            Button("Bild aus dem Protokoll entfernen", role: .destructive, action: onDelete)
+        }
+        .task(id: url) {
+            guard let url else { return }
+            image = await Task.detached(priority: .utility) { NSImage(contentsOf: url) }.value
         }
     }
 }

@@ -376,3 +376,15 @@
 "Ab %@ anhören" = "Listen from %@";
 "„%@“" = "“%@”";
 "Neuer Name + ⏎" = "New name + ⏎";
+"Geteilte Folien als Bilder ins Protokoll übernehmen" = "Add shared slides to the minutes as images";
+"Cadence fotografiert alle paar Sekunden das Fenster der Meeting-App und behält ein Bild, wenn eine neue Folie stehen bleibt. Braucht die Erlaubnis „Bildschirm- & Systemaudioaufnahme“. Während der Aufnahme kannst du mit ⇧⌘S auch selbst ein Bild festhalten." = "Every few seconds Cadence captures the meeting app's window and keeps an image when a new slide stays on screen. Requires the “Screen & System Audio Recording” permission. During a recording you can also capture an image yourself with ⇧⌘S.";
+"Für Folienbilder braucht Cadence die Erlaubnis „Bildschirm- & Systemaudioaufnahme“ (Systemeinstellungen → Datenschutz & Sicherheit). Danach Cadence neu starten." = "To capture slides, Cadence needs the “Screen & System Audio Recording” permission (System Settings → Privacy & Security). Then restart Cadence.";
+"Kein Fenster der Meeting-App gefunden. Ist das Meeting-Fenster sichtbar?" = "No meeting app window found. Is the meeting window visible?";
+"Folienbilder" = "Slide images";
+"Ausblenden" = "Dismiss";
+"Folie festhalten" = "Capture slide";
+"Bild des Meeting-Fensters ins Protokoll übernehmen (⇧⌘S)" = "Add an image of the meeting window to the minutes (⇧⌘S)";
+"Folien werden erfasst" = "Capturing slides";
+"Folie %lld" = "Slide %lld";
+"In Vorschau öffnen" = "Open in Preview";
+"Bild aus dem Protokoll entfernen" = "Remove image from the minutes";

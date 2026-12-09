@@ -470,3 +470,55 @@ struct LiveSpeakerRegistryTests {
         #expect(registry.centroids.count == 3)
     }
 }
+
+struct SlideCaptureTests {
+    private func frame(_ value: UInt8, block: Int? = nil) -> [UInt8] {
+        // 64 × 36 Vorschaubild; optional ein heller Block (Inhalt einer Folie).
+        var pixels = [UInt8](repeating: value, count: 64 * 36)
+        if let block {
+            for y in 0..<18 { for x in 0..<32 { pixels[(y + (block % 2) * 18) * 64 + x + (block / 2 % 2) * 32] = 250 } }
+        }
+        return pixels
+    }
+
+    @Test func testBaselineIsNotSavedButNewSlideIs() {
+        var detector = SlideChangeDetector()
+        var saved: [Double] = []
+        // Meeting-Ansicht ohne geteilten Inhalt.
+        for t in stride(from: 0.0, to: 10, by: 2) where detector.feed(frame(40), at: t) { saved.append(t) }
+        #expect(saved.isEmpty)
+        // Folie 1 erscheint und steht.
+        for t in stride(from: 10.0, to: 20, by: 2) where detector.feed(frame(40, block: 0), at: t) { saved.append(t) }
+        // Folie 2.
+        for t in stride(from: 20.0, to: 30, by: 2) where detector.feed(frame(40, block: 1), at: t) { saved.append(t) }
+        #expect(saved.count == 2)
+        #expect(saved[0] >= 12 && saved[0] < 20)
+        #expect(saved[1] >= 22)
+    }
+
+    @Test func testConstantMotionIsNeverSaved() {
+        var detector = SlideChangeDetector()
+        var saved = 0
+        for i in 0..<40 where detector.feed(frame(i % 2 == 0 ? 20 : 200), at: Double(i) * 2) { saved += 1 }
+        #expect(saved == 0)
+    }
+
+    @Test func testScreenshotsAppearInMarkdownAtTheirTime() {
+        var session = Session.new(title: "Test", ownerName: "Wayne")
+        session.segments = [
+            TranscriptSegment(source: .microphone, start: 0, end: 5, text: "Hallo zusammen."),
+            TranscriptSegment(source: .microphone, start: 60, end: 65, text: "Nächste Folie bitte.")
+        ]
+        session.addScreenshot(fileName: session.nextScreenshotFileName, at: 30)
+        let markdown = SessionExporter(session: session).markdown()
+        let image = markdown.range(of: "](folien/folie-001.jpg)")
+        let first = markdown.range(of: "Hallo zusammen.")
+        let second = markdown.range(of: "Nächste Folie bitte.")
+        #expect(image != nil && first != nil && second != nil)
+        if let image, let first, let second {
+            #expect(first.lowerBound < image.lowerBound)
+            #expect(image.lowerBound < second.lowerBound)
+        }
+        #expect(SessionExporter(session: session).protocolMarkdown().contains("folien/folie-001.jpg"))
+    }
+}

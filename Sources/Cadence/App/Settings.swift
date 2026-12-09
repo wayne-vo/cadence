@@ -24,6 +24,8 @@ enum SettingsKey {
     static let microphoneDevice = "microphoneDevice"
     /// Sprecher erst nach dem Gespräch per Hörprobe zuordnen; während der Aufnahme keine Rückfragen.
     static let assignSpeakersAfterwards = "assignSpeakersAfterwards"
+    /// Bildschirmfotos neuer Folien aus dem Meeting-Fenster ins Protokoll übernehmen.
+    static let captureSlides = "captureSlides"
 }
 
 enum Defaults {
@@ -55,7 +57,8 @@ enum Defaults {
             SettingsKey.voiceRecognition: true,
             SettingsKey.autoSummary: true,
             SettingsKey.liveDiarization: true,
-            SettingsKey.assignSpeakersAfterwards: true
+            SettingsKey.assignSpeakersAfterwards: true,
+            SettingsKey.captureSlides: false
         ])
     }
 }

@@ -66,6 +66,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.autoSummary) private var autoSummary = true
     @AppStorage(SettingsKey.finalPass) private var finalPass = true
     @AppStorage(SettingsKey.assignSpeakersAfterwards) private var assignSpeakersAfterwards = true
+    @AppStorage(SettingsKey.captureSlides) private var captureSlides = false
     @State private var interfaceLanguage = InterfaceLanguage.current
     @State private var languageChanged = false
 
@@ -138,6 +139,15 @@ struct SettingsView: View {
                     .disabled(!runDiarization)
                 if assignSpeakersAfterwards && runDiarization {
                     Text("Während der Aufnahme fragt Cadence nicht „Wer war das?“. Danach hörst du pro Stimme kurz rein und gibst einen Namen – bekannte Stimmen erkennt Cadence von selbst.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Toggle("Geteilte Folien als Bilder ins Protokoll übernehmen", isOn: $captureSlides)
+                    .onChange(of: captureSlides) { _, on in
+                        if on && !SlideCapture.hasPermission { SlideCapture.requestPermission() }
+                    }
+                if captureSlides {
+                    Text("Cadence fotografiert alle paar Sekunden das Fenster der Meeting-App und behält ein Bild, wenn eine neue Folie stehen bleibt. Braucht die Erlaubnis „Bildschirm- & Systemaudioaufnahme“. Während der Aufnahme kannst du mit ⇧⌘S auch selbst ein Bild festhalten.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

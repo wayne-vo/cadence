@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 struct LiveSessionView: View {
     @EnvironmentObject private var recorder: RecordingController
+    @EnvironmentObject private var store: SessionStore
     @State private var showInspector = true
     @AppStorage(SettingsKey.assignSpeakersAfterwards) private var assignSpeakersAfterwards = true
     @AppStorage(SettingsKey.runDiarization) private var runDiarization = true
@@ -32,8 +33,17 @@ struct LiveSessionView: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 8)
             }
+            if let warning = recorder.slideWarning {
+                Banner(kind: .warning, title: String(localized: "Folienbilder"), message: warning) {
+                    Button("Ausblenden") { recorder.slideWarning = nil }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+            }
             Divider()
-            TranscriptView(session: sessionBinding, isLive: true, askWhoSpoke: !assignLater, onAssignTurn: { turn, personID, isLatest in
+            TranscriptView(session: sessionBinding, isLive: true,
+                           imageFolder: recorder.session.map { store.folder(for: $0) },
+                           askWhoSpoke: !assignLater, onAssignTurn: { turn, personID, isLatest in
                 recorder.assignTurn(segmentIDs: turn.segments.map(\.id), start: turn.start, to: personID, isLatest: isLatest)
             })
             if recorder.isRecording {
@@ -49,6 +59,15 @@ struct LiveSessionView: View {
         }
         .toolbar {
             ToolbarItemGroup {
+                if recorder.isRecording {
+                    Button {
+                        Task { await recorder.captureSlideNow() }
+                    } label: {
+                        Label("Folie festhalten", systemImage: "camera.viewfinder")
+                    }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .help("Bild des Meeting-Fensters ins Protokoll übernehmen (⇧⌘S)")
+                }
                 CopyMenu(session: sessionBinding.wrappedValue)
                 Button {
                     showInspector.toggle()
@@ -73,6 +92,10 @@ struct LiveSessionView: View {
                         Text("REC").font(.caption.weight(.heavy)).foregroundStyle(Theme.record)
                     }
                     Text(recorder.session?.sourceDescription ?? "")
+                    if recorder.slideCaptureActive {
+                        Label("Folien werden erfasst", systemImage: "rectangle.on.rectangle")
+                            .labelStyle(.titleAndIcon)
+                    }
                     if recorder.liveDiarizationActive {
                         Label("Stimmen werden live erkannt", systemImage: "waveform.badge.magnifyingglass")
                             .labelStyle(.titleAndIcon)
@@ -299,6 +322,7 @@ struct SavedSessionView: View {
             TranscriptView(
                 session: $draft,
                 isLive: false,
+                imageFolder: entry.folder,
                 filter: search,
                 onSeek: player.isAvailable ? { player.play(from: $0) } : nil,
                 playingTime: player.isPlaying ? player.currentTime : nil

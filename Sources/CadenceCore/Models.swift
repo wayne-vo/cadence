@@ -238,6 +238,8 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
     public var recognizedClusters: [Int: UUID]?
     /// Zusammenfassung, Entscheidungen und Aufgaben (optional, ältere Sessions haben keine).
     public var summary: MeetingSummary?
+    /// Bildschirmfotos geteilter Inhalte (z. B. Folien), Dateien im Unterordner `folien/`.
+    public var screenshots: [Screenshot]?
 
     public init(
         id: UUID = UUID(),
@@ -361,4 +363,21 @@ public struct Session: Identifiable, Codable, Hashable, Sendable {
         }
         return totals.map { (name: $0.key, seconds: $0.value) }.sorted { $0.seconds > $1.seconds }
     }
+}
+
+/// Ein Bildschirmfoto während des Gesprächs (z. B. eine geteilte Folie).
+public struct Screenshot: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    /// Sekunden seit Aufnahmebeginn.
+    public var time: Double
+    /// Pfad relativ zum Gesprächsordner, z. B. `folien/folie-003.jpg`.
+    public var fileName: String
+
+    public init(id: UUID = UUID(), time: Double, fileName: String) {
+        self.id = id
+        self.time = time
+        self.fileName = fileName
+    }
+
+    public static let folderName = "folien"
 }
