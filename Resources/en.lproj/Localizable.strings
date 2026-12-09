@@ -268,7 +268,6 @@
 "Gesamter Systemton" = "All system audio";
 "Export nicht möglich" = "Export not possible";
 "Kein Mikrofon gefunden." = "No microphone found.";
-"%@ gibt gerade keinen Ton aus oder ist nicht gestartet. Tipp: „Gesamter Systemton“ funktioniert immer." = "%@ isn't playing any audio right now or isn't running. Tip: “All system audio” always works.";
 "Aufnahme" = "Recording";
 "Sprecher: unbekannt" = "Speaker: Unknown";
 "Sprecher %lld" = "Speaker %lld";
@@ -388,3 +387,5 @@
 "Folie %lld" = "Slide %lld";
 "In Vorschau öffnen" = "Open in Preview";
 "Bild aus dem Protokoll entfernen" = "Remove image from the minutes";
+"Vom Ton der anderen kommt seit einer Minute nur völlige Stille an. Falls gerade jemand spricht: Prüfe in Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme, ob Cadence unter „Nur Systemaudioaufnahme“ eingeschaltet ist, und starte Cadence neu." = "For a minute, only complete silence has arrived from the other participants' audio. If someone is speaking right now: in System Settings → Privacy & Security → Screen & System Audio Recording, check that Cadence is turned on under “System Audio Recording Only”, then restart Cadence.";
+"Von %@ kommt seit einer Minute nur völlige Stille an. Falls gerade jemand spricht: Prüfe in Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme, ob Cadence unter „Nur Systemaudioaufnahme“ eingeschaltet ist, und starte Cadence neu." = "For a minute, only complete silence has arrived from %@. If someone is speaking right now: in System Settings → Privacy & Security → Screen & System Audio Recording, check that Cadence is turned on under “System Audio Recording Only”, then restart Cadence.";

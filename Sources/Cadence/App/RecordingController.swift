@@ -50,6 +50,9 @@ final class RecordingController: ObservableObject {
     private var systemTarget: SystemAudioTarget = .allSystemAudio
     private var lastMicSound = Date()
     private var systemRestarts = 0
+    /// Neuaufbauten des Taps wegen exakter Stille in der aktuellen Stillephase.
+    private var silentRebuilds = 0
+    private var silenceWarningShown = false
     /// Hinweis während der Aufnahme, wenn eine Spur nichts liefert.
     @Published private(set) var audioWarning: String?
     /// Eigenes Mikrofon gerade stumm (live umschaltbar).
@@ -61,7 +64,7 @@ final class RecordingController: ObservableObject {
         micMuted = muted
         micMuteFlag.withLock { $0 = muted }
         lastMicSound = Date()
-        if muted, audioWarning != nil, systemRestarts < 3 { audioWarning = nil }
+        if muted, audioWarning != nil, systemRestarts < 3, !silenceWarningShown { audioWarning = nil }
     }
     private var startDate = Date()
     private var liveTranscriptionWorked = true
@@ -162,6 +165,8 @@ final class RecordingController: ObservableObject {
 
         systemTarget = target
         systemRestarts = 0
+        silentRebuilds = 0
+        silenceWarningShown = false
         audioWarning = nil
         do {
             try startSystemTap()
@@ -651,13 +656,41 @@ final class RecordingController: ObservableObject {
                 audioWarning = String(localized: "Systemton konnte nicht neu gestartet werden: \(error.localizedDescription)")
             }
         }
+        // App gewählt, die beim Start noch keinen Audioprozess hatte (z. B. Web-App vor dem Beitritt):
+        // Sobald sie Ton ausgibt, vom Ton aller Apps auf genau diese App umschalten.
+        if systemTap.isFallbackToAllApps, case .app(let bundleID, _) = systemTarget,
+           !AudioSourceCatalog.audioProcessObjects(forBundlePrefix: bundleID).isEmpty {
+            systemTap.stop()
+            try? startSystemTap()
+        }
+        // Systemton liefert nur exakte Nullen, obwohl Apps Ton ausgeben: Tap neu aufbauen
+        // (hilft, wenn er hängt). Bleibt es lange still, fehlt meist die Erlaubnis „Systemaudioaufnahme“.
+        let silence = systemTap.secondsSinceSound
+        if silence > 12, AudioSourceCatalog.isPlayingAudio(systemTarget) {
+            if silentRebuilds < 2 {
+                silentRebuilds += 1
+                systemTap.stop()
+                try? startSystemTap()
+            } else if silence > 60, !silenceWarningShown {
+                silenceWarningShown = true
+                audioWarning = systemTarget == .allSystemAudio
+                    ? String(localized: "Vom Ton der anderen kommt seit einer Minute nur völlige Stille an. Falls gerade jemand spricht: Prüfe in Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme, ob Cadence unter „Nur Systemaudioaufnahme“ eingeschaltet ist, und starte Cadence neu.")
+                    : String(localized: "Von \(systemTarget.label) kommt seit einer Minute nur völlige Stille an. Falls gerade jemand spricht: Prüfe in Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme, ob Cadence unter „Nur Systemaudioaufnahme“ eingeschaltet ist, und starte Cadence neu.")
+            }
+        } else if silence < 3 {
+            silentRebuilds = 0
+            if silenceWarningShown {
+                silenceWarningShown = false
+                audioWarning = nil
+            }
+        }
         // Mikrofon: Ein echtes Mikro rauscht immer ein wenig. Absolute Stille heißt, es kommt nichts an.
         if micTrack != nil, !micMuted, Date().timeIntervalSince(lastMicSound) > 10 {
             let echo = UserDefaults.standard.bool(forKey: SettingsKey.voiceProcessing) && !SystemAudioTap.outputIsWireless
             audioWarning = echo
                 ? String(localized: "Dein Mikrofon liefert keinen Ton. Das passiert oft mit Echounterdrückung und Bluetooth-Geräten. Schalte sie in den Einstellungen aus oder wähle ein anderes Mikrofon.")
                 : String(localized: "Dein Mikrofon liefert keinen Ton. Prüfe, ob das richtige Mikrofon ausgewählt und nicht stummgeschaltet ist.")
-        } else if audioWarning != nil, micTrack == nil || micMuted || Date().timeIntervalSince(lastMicSound) < 2, systemRestarts < 3 {
+        } else if audioWarning != nil, !silenceWarningShown, micTrack == nil || micMuted || Date().timeIntervalSince(lastMicSound) < 2, systemRestarts < 3 {
             audioWarning = nil
         }
     }

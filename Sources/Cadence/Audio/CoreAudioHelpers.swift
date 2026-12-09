@@ -67,6 +67,16 @@ extension AudioObjectID {
         try read(kAudioTapPropertyFormat, default: AudioStreamBasicDescription())
     }
 
+    /// PID eines Core-Audio-Prozessobjekts.
+    var processPID: pid_t? {
+        try? read(kAudioProcessPropertyPID, default: pid_t(-1))
+    }
+
+    /// Spielt der Prozess gerade Ton ab?
+    var isRunningOutput: Bool {
+        ((try? read(kAudioProcessPropertyIsRunningOutput, default: UInt32(0))) ?? 0) != 0
+    }
+
     static func processObject(for pid: pid_t) -> AudioObjectID? {
         var addr = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
