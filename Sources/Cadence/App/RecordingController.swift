@@ -713,12 +713,7 @@ final class RecordingController: ObservableObject {
         // Gerät umgestellt): neu aufbauen. Die Lücke füllt die Spur mit Stille.
         if micTrack != nil, microphone.secondsSinceLastBuffer > 3 {
             lastMicSound = Date()
-            do {
-                try microphone.restart()
-            } catch {
-                microphone.stop()
-                try? startMicrophone(voiceProcessing: false)
-            }
+            microphone.restart()
         } else if micTrack != nil, !micMuted, micUsesVoiceProcessing, Date().timeIntervalSince(lastMicSound) > 6 {
             // Echounterdrückung liefert nur Nullen (z. B. Bluetooth-Gerät gewechselt): ohne sie neu starten.
             microphone.stop()
@@ -732,7 +727,7 @@ final class RecordingController: ObservableObject {
             // Nur noch exakte Nullen (Teams hat das Gerät übernommen?): Engine neu aufbauen hilft oft.
             micSilentRestarts += 1
             lastMicSound = Date()
-            try? microphone.restart()
+            microphone.restart()
         } else if micTrack != nil, !micMuted, Date().timeIntervalSince(lastMicSound) > 10 {
             let echo = micUsesVoiceProcessing
             audioWarning = echo
