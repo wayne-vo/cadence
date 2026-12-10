@@ -148,7 +148,7 @@ actor TranscriptionEngine {
     func transcribeFile(_ url: URL, source: AudioSource, language: String?,
                         progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
         let samples = try AudioMixdown.loadMono16k(url)
-        var chunker = SpeechChunker(source: source)
+        var chunker = SpeechChunker(source: source, configuration: .for(source, live: false))
         var chunks: [SpeechChunk] = []
         let step = Int(SpeechChunker.sampleRate) // 1 s
         var index = 0

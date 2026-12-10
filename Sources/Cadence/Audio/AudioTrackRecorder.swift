@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import CadenceCore
 import Foundation
@@ -21,6 +22,8 @@ final class AudioTrackRecorder {
     /// Gerätewechsel), wird die Lücke mit Stille gefüllt, damit beide Spuren zeitlich zusammenpassen.
     private let createdAt = Date()
     private static let maxGap: Double = 1.0
+    /// Langsam nachgeführter Spitzenpegel fürs Mikrofon (siehe `normalize`).
+    private var micPeak: Float = 0.5
 
     /// Wird auf der internen Queue aufgerufen.
     var onChunk: (@Sendable (SpeechChunk) -> Void)?
@@ -30,7 +33,7 @@ final class AudioTrackRecorder {
     init(source: AudioSource, fileURL: URL?) throws {
         self.source = source
         self.queue = DispatchQueue(label: "cadence.track.\(source.rawValue)", qos: .userInitiated)
-        self.chunker = SpeechChunker(source: source, configuration: .live)
+        self.chunker = SpeechChunker(source: source, configuration: .for(source, live: true))
         if let fileURL {
             let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -81,6 +84,8 @@ final class AudioTrackRecorder {
             writeSilence(frames: gap)
         }
 
+        if source == .microphone { normalize(mono48) }
+
         do {
             try file?.write(from: mono48)
         } catch {
@@ -93,6 +98,25 @@ final class AudioTrackRecorder {
         let samples = Array(UnsafeBufferPointer(start: channel, count: Int(mono16.frameLength)))
         for chunk in chunker.append(samples) { onChunk?(chunk) }
         onLevel?(min(1, SpeechChunker.rms(samples) * 6))
+    }
+
+    /// Leise Mikrofone anheben (bis +18 dB). Teams & Co. drehen beim Anrufstart oft die Eingangs-
+    /// empfindlichkeit herunter; dann ist die Stimme zwar in der Datei, aber zu leise für die Erkennung.
+    /// Der Spitzenpegel wird langsam nachgeführt (halbiert sich ohne Sprache alle 5 s), damit die
+    /// Verstärkung nicht zwischen Wörtern pumpt; Ziel ist eine Spitze um −6 dBFS.
+    private func normalize(_ buffer: AVAudioPCMBuffer) {
+        guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+        let count = vDSP_Length(buffer.frameLength)
+        var bufferPeak: Float = 0
+        vDSP_maxmgv(data, 1, &bufferPeak, count)
+        let decay = powf(0.5, Float(buffer.frameLength) / Float(storageFormat.sampleRate * 5))
+        micPeak = max(bufferPeak, micPeak * decay, 0.0625)
+        var gain = min(8, max(1, 0.5 / micPeak))
+        guard gain > 1.01 else { return }
+        vDSP_vsmul(data, 1, &gain, data, 1, count)
+        // Sicherheitsnetz gegen Übersteuerung bei plötzlich lauten Stellen.
+        var low: Float = -1, high: Float = 1
+        vDSP_vclip(data, 1, &low, &high, data, 1, count)
     }
 
     private func writeSilence(frames: AVAudioFramePosition) {

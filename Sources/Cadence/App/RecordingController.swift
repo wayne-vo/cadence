@@ -70,6 +70,8 @@ final class RecordingController: ObservableObject {
     private var liveTranscriptionWorked = true
     /// Läuft das Mikro gerade mit Echounterdrückung? Liefert sie nur Stille, startet Cadence es ohne neu.
     private var micUsesVoiceProcessing = false
+    /// Neustarts des Mikros wegen exakter Stille in der aktuellen Stillephase.
+    private var micSilentRestarts = 0
 
     // Live-Stimmerkennung
     private var liveDiarizationContinuation: AsyncStream<SpeechChunk>.Continuation?
@@ -159,7 +161,7 @@ final class RecordingController: ObservableObject {
                     guard let self else { return }
                     if source == .system { self.systemLevel = level } else {
                         self.micLevel = level
-                        if level > 0.0001 { self.lastMicSound = Date() }
+                        if level > 0.0001 { self.lastMicSound = Date(); self.micSilentRestarts = 0 }
                     }
                 }
             }
@@ -167,6 +169,7 @@ final class RecordingController: ObservableObject {
 
         systemTarget = target
         systemRestarts = 0
+        micSilentRestarts = 0
         silentRebuilds = 0
         silenceWarningShown = false
         audioWarning = nil
@@ -706,7 +709,17 @@ final class RecordingController: ObservableObject {
             }
         }
         // Mikrofon: Ein echtes Mikro rauscht immer ein wenig. Absolute Stille heißt, es kommt nichts an.
-        if micTrack != nil, !micMuted, micUsesVoiceProcessing, Date().timeIntervalSince(lastMicSound) > 6 {
+        // Mikro liefert gar keine Puffer mehr (Engine angehalten, z. B. Teams hat beim Anrufstart das
+        // Gerät umgestellt): neu aufbauen. Die Lücke füllt die Spur mit Stille.
+        if micTrack != nil, microphone.secondsSinceLastBuffer > 3 {
+            lastMicSound = Date()
+            do {
+                try microphone.restart()
+            } catch {
+                microphone.stop()
+                try? startMicrophone(voiceProcessing: false)
+            }
+        } else if micTrack != nil, !micMuted, micUsesVoiceProcessing, Date().timeIntervalSince(lastMicSound) > 6 {
             // Echounterdrückung liefert nur Nullen (z. B. Bluetooth-Gerät gewechselt): ohne sie neu starten.
             microphone.stop()
             lastMicSound = Date()
@@ -715,6 +728,11 @@ final class RecordingController: ObservableObject {
             } catch {
                 audioWarning = String(localized: "Mikrofon konnte nicht gestartet werden: \(error.localizedDescription)")
             }
+        } else if micTrack != nil, !micMuted, micSilentRestarts < 2, Date().timeIntervalSince(lastMicSound) > 5 {
+            // Nur noch exakte Nullen (Teams hat das Gerät übernommen?): Engine neu aufbauen hilft oft.
+            micSilentRestarts += 1
+            lastMicSound = Date()
+            try? microphone.restart()
         } else if micTrack != nil, !micMuted, Date().timeIntervalSince(lastMicSound) > 10 {
             let echo = micUsesVoiceProcessing
             audioWarning = echo

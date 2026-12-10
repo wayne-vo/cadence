@@ -195,6 +195,31 @@ struct SpeechChunkerTests {
         #expect(chunks.filter { $0.startTime > 30 }.isEmpty)
     }
 
+    @Test func testQuietMicrophoneSpeechIsDetected() {
+        // Leises Webcam-Mikro: Rauschen bei RMS ≈ 0,003, Stimme nur gut doppelt so laut.
+        var chunker = SpeechChunker(source: .microphone, configuration: .for(.microphone, live: true))
+        var generator = SystemRandomNumberGenerator()
+        func noise(_ seconds: Double) -> [Float] {
+            (0..<Int(seconds * SpeechChunker.sampleRate)).map { _ in Float.random(in: -0.0052...0.0052, using: &generator) }
+        }
+        var quiet = speech(4, amplitude: 0.01)
+        let background = noise(4)
+        for index in quiet.indices { quiet[index] += background[index % background.count] }
+        var chunks = chunker.append(noise(3))
+        chunks += chunker.append(quiet)
+        chunks += chunker.append(noise(2))
+        if let last = chunker.flush() { chunks.append(last) }
+        #expect(!chunks.isEmpty)
+    }
+
+    @Test func testSteadyNoiseIsNotSpeechOnSensitiveMicrophone() {
+        var chunker = SpeechChunker(source: .microphone, configuration: .for(.microphone, live: true))
+        var generator = SystemRandomNumberGenerator()
+        let noise = (0..<Int(60 * SpeechChunker.sampleRate)).map { _ in Float.random(in: -0.03...0.03, using: &generator) }
+        let chunks = chunker.append(noise)
+        #expect(chunks.filter { $0.startTime > 30 }.isEmpty)
+    }
+
     @Test func testChunksReportVoicedSeconds() {
         var chunker = SpeechChunker(source: .system)
         var chunks = chunker.append(silence(1))
