@@ -11,6 +11,7 @@ struct NewRecordingView: View {
     @AppStorage(SettingsKey.ownerName) private var ownerName = Defaults.ownerName
     @AppStorage(SettingsKey.recordMicrophone) private var recordMicrophone = true
     @AppStorage(SettingsKey.microphoneDevice) private var microphoneDevice = ""
+    @AppStorage(SettingsKey.captureSlides) private var captureSlides = false
     @State private var inputDevices: [InputDevice] = []
 
     @State private var apps: [MeetingApp] = []
@@ -48,6 +49,7 @@ struct NewRecordingView: View {
             hero
             ModelStatusBanner()
             if recordMicrophone, micStatus != .authorized { permissionBanner }
+            if captureSlides, !SlideCapture.hasPermission { slidePermissionBanner }
 
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 20) {
@@ -276,6 +278,17 @@ struct NewRecordingView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+        }
+    }
+
+    /// macOS übernimmt die Erlaubnis zur Bildschirmaufnahme erst nach einem Neustart von Cadence.
+    private var slidePermissionBanner: some View {
+        Banner(kind: .warning, title: String(localized: "Folienbilder brauchen noch die Erlaubnis zur Bildschirmaufnahme"),
+               message: String(localized: "Schalte Cadence unter „Bildschirm- & Systemaudioaufnahme“ im oberen Bereich ein. Schon erledigt? Dann Cadence einmal neu starten, erst danach gilt die Erlaubnis.")) {
+            Button("Einstellungen") { PrivacyPane.systemAudio() }
+            Button("Neu starten") { AppRelauncher.relaunch() }
+                .buttonStyle(.borderedProminent)
+                .disabled(recorder.isBusy)
         }
     }
 

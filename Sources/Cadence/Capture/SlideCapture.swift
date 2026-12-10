@@ -28,11 +28,22 @@ final class SlideCapture {
     static let interval: Duration = .seconds(2)
 
     /// Hat Cadence die Erlaubnis zur Bildschirmaufnahme? (Fragt nicht nach.)
+    /// Achtung: macOS prüft das nur einmal pro Programmstart. Wer die Erlaubnis erteilt, während
+    /// Cadence läuft, bekommt hier bis zum nächsten Neustart weiter `false`.
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
 
     /// Fragt einmalig nach der Erlaubnis (öffnet den Systemdialog).
     @discardableResult
     static func requestPermission() -> Bool { CGRequestScreenCaptureAccess() }
+
+    /// Hinweis, wenn die Erlaubnis fehlt oder erst nach einem Neustart gilt.
+    static var permissionMessage: String {
+        String(localized: "Cadence darf noch keine Bilder vom Meeting-Fenster machen. Schalte Cadence unter Systemeinstellungen → Datenschutz & Sicherheit → „Bildschirm- & Systemaudioaufnahme“ im oberen Bereich ein. macOS lässt die Erlaubnis erst nach einem Neustart von Cadence gelten: Fragt macOS nach dem Beenden, wähle „Später“ und starte Cadence nach dem Meeting neu – sonst endet die Aufnahme.")
+    }
+
+    /// Wurde ScreenCaptureKit in diesem Programmlauf schon ohne Erlaubnis gefragt? Jeder weitere
+    /// Versuch öffnet sonst wieder den Systemdialog „… möchte den Bildschirm aufnehmen“.
+    private static var probedWithoutPermission = false
 
     func start(target: SystemAudioTarget, folder: URL, startDate: Date,
                nextFileName: @escaping () -> String, onSlide: @escaping SlideHandler) {
@@ -51,6 +62,9 @@ final class SlideCapture {
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.tick()
+                // Ohne Erlaubnis nicht weiter fragen: Das würde alle zwei Sekunden den
+                // Systemdialog öffnen, und die Erlaubnis gilt ohnehin erst nach einem Neustart.
+                if self?.permissionProblem ?? true { break }
                 try? await Task.sleep(for: Self.interval)
             }
         }
@@ -82,6 +96,15 @@ final class SlideCapture {
 
     /// Größtes sichtbares Fenster der Meeting-App (bei Teams z. B. das Besprechungsfenster mit der Folie).
     private func meetingWindow() async -> SCWindow? {
+        // Ohne Erlaubnis höchstens einmal pro Programmlauf bei ScreenCaptureKit nachfragen
+        // (falls die Vorabprüfung danebenliegt). Danach gar nicht mehr: kein Dialog-Dauerfeuer.
+        if !Self.hasPermission {
+            if Self.probedWithoutPermission {
+                permissionProblem = true
+                return nil
+            }
+            Self.probedWithoutPermission = true
+        }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             permissionProblem = false
