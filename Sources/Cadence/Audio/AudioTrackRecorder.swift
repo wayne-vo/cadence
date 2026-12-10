@@ -17,6 +17,10 @@ final class AudioTrackRecorder {
     private var chunker: SpeechChunker
     private var writtenFrames: AVAudioFramePosition = 0
     private var lastError: Error?
+    /// Bezugszeit für Lücken: Liefert eine Quelle eine Weile nichts (Meeting-App spielt noch nichts ab,
+    /// Gerätewechsel), wird die Lücke mit Stille gefüllt, damit beide Spuren zeitlich zusammenpassen.
+    private let createdAt = Date()
+    private static let maxGap: Double = 1.0
 
     /// Wird auf der internen Queue aufgerufen.
     var onChunk: (@Sendable (SpeechChunk) -> Void)?
@@ -45,24 +49,37 @@ final class AudioTrackRecorder {
 
     /// Thread-sicher; darf aus Audio-Callbacks aufgerufen werden.
     func append(_ buffer: AVAudioPCMBuffer) {
-        queue.async { [weak self] in self?.process(buffer) }
+        let arrival = Date()
+        queue.async { [weak self] in self?.process(buffer, arrival: arrival) }
     }
 
     /// Restliche Daten verarbeiten und die Datei schließen.
     func finish() {
+        let end = Date()
         queue.sync {
+            // Auch am Ende auffüllen, falls die Quelle zuletzt nichts mehr geliefert hat.
+            let gap = AVAudioFramePosition(end.timeIntervalSince(createdAt) * storageFormat.sampleRate) - writtenFrames
+            if gap > AVAudioFramePosition(Self.maxGap * storageFormat.sampleRate) { writeSilence(frames: gap) }
             if let chunk = chunker.flush() { onChunk?(chunk) }
             if #available(macOS 15.0, *) { file?.close() }
             file = nil
         }
     }
 
-    private func process(_ buffer: AVAudioPCMBuffer) {
+    private func process(_ buffer: AVAudioPCMBuffer, arrival: Date) {
         if inputFormat != buffer.format {
             inputFormat = buffer.format
             inputConverter = AVAudioConverter(from: buffer.format, to: storageFormat)
         }
         guard let converter = inputConverter, let mono48 = convert(buffer, with: converter, to: storageFormat) else { return }
+
+        // Fehlt mehr als eine Sekunde, mit Stille auffüllen (Puffer endet zum Ankunftszeitpunkt).
+        let expectedStart = AVAudioFramePosition(arrival.timeIntervalSince(createdAt) * storageFormat.sampleRate)
+            - AVAudioFramePosition(mono48.frameLength)
+        let gap = expectedStart - writtenFrames
+        if gap > AVAudioFramePosition(Self.maxGap * storageFormat.sampleRate) {
+            writeSilence(frames: gap)
+        }
 
         do {
             try file?.write(from: mono48)
@@ -76,6 +93,21 @@ final class AudioTrackRecorder {
         let samples = Array(UnsafeBufferPointer(start: channel, count: Int(mono16.frameLength)))
         for chunk in chunker.append(samples) { onChunk?(chunk) }
         onLevel?(min(1, SpeechChunker.rms(samples) * 6))
+    }
+
+    private func writeSilence(frames: AVAudioFramePosition) {
+        var remaining = frames
+        while remaining > 0 {
+            let count = AVAudioFrameCount(min(remaining, 48_000))
+            guard let silence = AVAudioPCMBuffer(pcmFormat: storageFormat, frameCapacity: count) else { return }
+            silence.frameLength = count
+            if let data = silence.floatChannelData?[0] { data.update(repeating: 0, count: Int(count)) }
+            do { try file?.write(from: silence) } catch { lastError = error }
+            writtenFrames += AVAudioFramePosition(count)
+            let samples = [Float](repeating: 0, count: Int((Double(count) * asrFormat.sampleRate / storageFormat.sampleRate).rounded()))
+            for chunk in chunker.append(samples) { onChunk?(chunk) }
+            remaining -= AVAudioFramePosition(count)
+        }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter, to format: AVAudioFormat) -> AVAudioPCMBuffer? {

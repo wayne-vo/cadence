@@ -663,7 +663,9 @@ final class RecordingController: ObservableObject {
         }
         // Systemton: Der Tap liefert auch bei Stille laufend Daten. Bleiben sie aus, hängt das
         // Gerät (z. B. Bluetooth-Moduswechsel) – dann Tap und Aggregate neu aufbauen.
-        if systemTap.secondsSinceLastBuffer > 4 {
+        // Ein App-Tap liefert erst, wenn die App wirklich Ton ausgibt (vor dem Beitritt, Teams-Testanruf
+        // vor der Ansage). Solange sie still ist, ist das kein Abriss.
+        if systemTap.secondsSinceLastBuffer > 4, AudioSourceCatalog.isPlayingAudio(systemTarget) {
             systemTap.stop()
             systemRestarts += 1
             do {
