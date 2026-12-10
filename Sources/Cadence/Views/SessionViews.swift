@@ -35,6 +35,9 @@ struct LiveSessionView: View {
             }
             if let warning = recorder.slideWarning {
                 Banner(kind: .warning, title: String(localized: "Folienbilder"), message: warning) {
+                    if !SlideCapture.hasPermission {
+                        Button("Einstellungen") { PrivacyPane.systemAudio() }
+                    }
                     Button("Ausblenden") { recorder.slideWarning = nil }
                 }
                 .padding(.horizontal, 20)

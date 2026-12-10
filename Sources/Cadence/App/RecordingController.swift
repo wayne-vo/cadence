@@ -336,10 +336,8 @@ final class RecordingController: ObservableObject {
     // MARK: - Folien
 
     private func startSlideCapture(target: SystemAudioTarget, folder: URL) {
-        if !SlideCapture.hasPermission {
-            // Fragt einmalig nach; die Erlaubnis gilt nach einem Neustart von Cadence.
-            SlideCapture.requestPermission()
-        }
+        // Nicht mitten im Meeting nach der Erlaubnis fragen: Das macht der Schalter in den
+        // Einstellungen. Fehlt sie, versucht SlideCapture es genau einmal und meldet sich dann.
         slideCapture.start(
             target: target, folder: folder, startDate: startDate,
             nextFileName: { [weak self] in self?.session?.nextScreenshotFileName ?? "folien/folie.jpg" },
@@ -361,7 +359,7 @@ final class RecordingController: ObservableObject {
         let saved = await slideCapture.captureNow()
         if !saved {
             slideWarning = slideCapture.permissionProblem
-                ? String(localized: "Für Folienbilder braucht Cadence die Erlaubnis „Bildschirm- & Systemaudioaufnahme“ (Systemeinstellungen → Datenschutz & Sicherheit). Danach Cadence neu starten.")
+                ? SlideCapture.permissionMessage
                 : String(localized: "Kein Fenster der Meeting-App gefunden. Ist das Meeting-Fenster sichtbar?")
         }
     }
@@ -640,7 +638,7 @@ final class RecordingController: ObservableObject {
     private func checkAudio() {
         guard isRecording else { return }
         if slideCapture.isRunning, slideCapture.permissionProblem, slideWarning == nil {
-            slideWarning = String(localized: "Für Folienbilder braucht Cadence die Erlaubnis „Bildschirm- & Systemaudioaufnahme“ (Systemeinstellungen → Datenschutz & Sicherheit). Danach Cadence neu starten.")
+            slideWarning = SlideCapture.permissionMessage
         }
         // Systemton: Der Tap liefert auch bei Stille laufend Daten. Bleiben sie aus, hängt das
         // Gerät (z. B. Bluetooth-Moduswechsel) – dann Tap und Aggregate neu aufbauen.

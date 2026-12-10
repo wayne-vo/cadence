@@ -150,6 +150,18 @@ struct SettingsView: View {
                     Text("Cadence fotografiert alle paar Sekunden das Fenster der Meeting-App und behält ein Bild, wenn eine neue Folie stehen bleibt. Braucht die Erlaubnis „Bildschirm- & Systemaudioaufnahme“. Während der Aufnahme kannst du mit ⇧⌘S auch selbst ein Bild festhalten.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if !SlideCapture.hasPermission {
+                        HStack {
+                            Text("Die Erlaubnis gilt erst nach einem Neustart von Cadence.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Einstellungen") { PrivacyPane.systemAudio() }
+                            Button("Jetzt neu starten") { AppRelauncher.relaunch() }
+                                .disabled(recorder.isBusy)
+                                .help(recorder.isBusy ? "Erst die laufende Aufnahme beenden" : "")
+                        }
+                    }
                 }
                 Toggle("Nach dem Gespräch das ganze Transkript sauber neu erstellen", isOn: $finalPass)
                 Toggle("Nach dem Gespräch automatisch zusammenfassen", isOn: $autoSummary)
