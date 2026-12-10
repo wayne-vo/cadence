@@ -170,13 +170,8 @@ final class RecordingController: ObservableObject {
         silentRebuilds = 0
         silenceWarningShown = false
         audioWarning = nil
-        do {
-            try startSystemTap()
-        } catch {
-            store.delete(newSession.id)
-            fail(String(localized: "Systemaudio konnte nicht aufgenommen werden: \(error.localizedDescription)\n\nPrüfe Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme."))
-            return
-        }
+        // Erst das Mikro: Die Echounterdrückung baut beim Start die Audiogeräte um. Liefe der
+        // Systemton-Tap schon, bliebe er danach stehen (Lücke am Anfang, „Systemton reißt ab“).
         if micTrack != nil {
             do {
                 try startMicrophone(voiceProcessing: Self.voiceProcessingPossible)
@@ -186,6 +181,14 @@ final class RecordingController: ObservableObject {
                 newSession.audio.microphone = nil
                 audioWarning = String(localized: "Mikrofon konnte nicht gestartet werden: \(error.localizedDescription)")
             }
+        }
+        do {
+            try startSystemTap()
+        } catch {
+            microphone.stop()
+            store.delete(newSession.id)
+            fail(String(localized: "Systemaudio konnte nicht aufgenommen werden: \(error.localizedDescription)\n\nPrüfe Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme."))
+            return
         }
 
         startDate = Date()
@@ -660,7 +663,9 @@ final class RecordingController: ObservableObject {
         }
         // Systemton: Der Tap liefert auch bei Stille laufend Daten. Bleiben sie aus, hängt das
         // Gerät (z. B. Bluetooth-Moduswechsel) – dann Tap und Aggregate neu aufbauen.
-        if systemTap.secondsSinceLastBuffer > 4 {
+        // Ein App-Tap liefert erst, wenn die App wirklich Ton ausgibt (vor dem Beitritt, Teams-Testanruf
+        // vor der Ansage). Solange sie still ist, ist das kein Abriss.
+        if systemTap.secondsSinceLastBuffer > 4, AudioSourceCatalog.isPlayingAudio(systemTarget) {
             systemTap.stop()
             systemRestarts += 1
             do {
