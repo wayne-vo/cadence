@@ -51,8 +51,13 @@ final class MicrophoneCapture {
         guard let settings else { return }
         engine = AVAudioEngine()
         let input = engine.inputNode
-        if let deviceUID = settings.deviceUID, var deviceID = InputDevices.device(uid: deviceUID),
-           deviceID != InputDevices.defaultInput(), let unit = input.audioUnit {
+        // Eingangsgerät immer ausdrücklich setzen, auch wenn es der Standard ist. Sonst baut die Engine
+        // ein Aggregate aus Standard-Eingang und -Ausgabe, dessen Takt dann z. B. ein Bluetooth-Lautsprecher
+        // ist – jedes Öffnen und Schließen durch Teams stört dann das Mikro. Nicht bei Echounterdrückung,
+        // die braucht genau dieses Paar.
+        let explicitDevice = settings.deviceUID.flatMap(InputDevices.device(uid:)) ?? InputDevices.defaultInput()
+        if !settings.voiceProcessing, var deviceID = explicitDevice, deviceID != kAudioObjectUnknown,
+           let unit = input.audioUnit {
             try check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                            &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)),
                       String(localized: "Mikrofon auswählen"))
