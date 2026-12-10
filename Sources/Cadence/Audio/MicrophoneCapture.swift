@@ -13,6 +13,10 @@ final class MicrophoneCapture {
     private var configurationObserver: NSObjectProtocol?
     private var settings: (voiceProcessing: Bool, deviceUID: String?, handler: BufferHandler)?
     private let lastBuffer = Locked(Date())
+    /// Alle Engine-Umbauten laufen hier nacheinander, nie auf dem Main-Thread.
+    private let control = DispatchQueue(label: "cadence.microphone.control", qos: .userInitiated)
+    private var generation = 0
+    private var restartTimes: [Date] = []
 
     /// Sekunden seit dem letzten Puffer vom Mikrofon. Ein laufendes Mikro liefert ständig Daten,
     /// auch bei Stille. Bleiben sie aus, hat ein anderes Programm (z. B. Teams beim Anruf) das Gerät
@@ -34,31 +38,42 @@ final class MicrophoneCapture {
     ///   Stimmen der Gegenseite aus den Lautsprechern nicht zusätzlich als „du“ transkribiert werden.
     /// - Parameter deviceUID: bestimmtes Eingangsgerät; `nil` = Systemstandard.
     func start(voiceProcessing: Bool, deviceUID: String? = nil, handler: @escaping BufferHandler) throws {
-        guard !isRunning else { return }
-        settings = (voiceProcessing, deviceUID, handler)
-        try startEngine()
-        isRunning = true
+        try control.sync {
+            guard !isRunning else { return }
+            settings = (voiceProcessing, deviceUID, handler)
+            restartTimes = []
+            try startEngine()
+            isRunning = true
+        }
     }
 
     /// Engine neu aufbauen, z. B. nachdem Teams beim Anrufstart das Mikro umgestellt hat.
-    func restart() throws {
-        guard isRunning else { return }
-        tearDownEngine()
-        try startEngine()
+    /// Läuft gebündelt und verzögert auf einer eigenen Queue: Ein Gerätewechsel meldet oft mehrere
+    /// Änderungen hintereinander, und ein Neustart kann selbst wieder eine auslösen. Früher lief das
+    /// sofort auf dem Main-Thread – mit Bluetooth-Ausgabe schaukelte sich das auf, bis die App hing.
+    func restart() {
+        control.async { [weak self] in
+            guard let self, self.isRunning else { return }
+            self.generation += 1
+            let generation = self.generation
+            self.control.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, self.isRunning, generation == self.generation else { return }
+                let now = Date()
+                self.restartTimes = self.restartTimes.filter { now.timeIntervalSince($0) < 60 } + [now]
+                // Notbremse: Mehr als 6 Neustarts pro Minute bringen nichts mehr – dann warnt der Watchdog.
+                guard self.restartTimes.count <= 6 else { return }
+                self.tearDownEngine()
+                try? self.startEngine()
+            }
+        }
     }
 
     private func startEngine() throws {
         guard let settings else { return }
         engine = AVAudioEngine()
         let input = engine.inputNode
-        // Eingangsgerät immer ausdrücklich setzen, auch wenn es der Standard ist. Sonst baut die Engine
-        // ein Aggregate aus Standard-Eingang und -Ausgabe, dessen Takt dann z. B. ein Bluetooth-Lautsprecher
-        // ist – jedes Öffnen und Schließen durch Teams stört dann das Mikro. Mit Echounterdrückung nur
-        // bei einem anderen als dem Standard-Mikro (wie bisher), sie braucht das Paar aus Ein- und Ausgabe.
-        let explicitDevice = settings.deviceUID.flatMap(InputDevices.device(uid:)) ?? InputDevices.defaultInput()
-        if var deviceID = explicitDevice, deviceID != kAudioObjectUnknown,
-           !settings.voiceProcessing || deviceID != InputDevices.defaultInput(),
-           let unit = input.audioUnit {
+        if let deviceUID = settings.deviceUID, var deviceID = InputDevices.device(uid: deviceUID),
+           deviceID != InputDevices.defaultInput(), let unit = input.audioUnit {
             try check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                            &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)),
                       String(localized: "Mikrofon auswählen"))
@@ -80,12 +95,11 @@ final class MicrophoneCapture {
             handler(buffer)
         }
         // Ändert ein anderes Programm Format oder Gerät (Teams beim Anrufstart), hält AVAudioEngine an
-        // und meldet das hier. Dann sofort neu aufbauen, sonst kommt vom Mikro nichts mehr.
+        // und meldet das hier. Dann gebündelt neu aufbauen, sonst kommt vom Mikro nichts mehr.
         configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
-            guard let self, self.isRunning else { return }
-            try? self.restart()
+            self?.restart()
         }
         engine.prepare()
         try engine.start()
@@ -102,9 +116,12 @@ final class MicrophoneCapture {
     }
 
     func stop() {
-        guard isRunning else { return }
-        tearDownEngine()
-        settings = nil
-        isRunning = false
+        control.sync {
+            guard isRunning else { return }
+            generation += 1
+            tearDownEngine()
+            settings = nil
+            isRunning = false
+        }
     }
 }
