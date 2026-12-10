@@ -39,33 +39,41 @@ final class SystemAudioTap {
         return Date().timeIntervalSince(lastBuffer.withLock { $0 })
     }
 
-    /// Taktgeber fürs Aggregate: die Standard-Ausgabe, außer sie ist Bluetooth oder AirPlay.
-    /// Solche Geräte schlafen ein oder wechseln den Modus (z. B. durch die Echounterdrückung),
-    /// dann bliebe der Tap stumm. In dem Fall lieber die eingebauten Lautsprecher nehmen.
+    /// Taktgeber fürs Aggregate: die normale Ausgabe, wenn sie sicher kabelgebunden ist, sonst die
+    /// eingebauten Lautsprecher. Bluetooth- und AirPlay-Geräte schlafen ein, wechseln den Modus oder
+    /// melden ihren Typ nicht zuverlässig (Echo Dot: „Couldn't get BT format“) – dann läuft das
+    /// Aggregate gar nicht an und der Systemton bleibt leer.
     static func clockDevice() throws -> AudioDeviceID {
         let output = try AudioObjectID.defaultOutputDevice()
-        guard isWireless(output) else { return output }
+        if isWired(output) { return output }
         let devices = (try? AudioObjectID.system.readArray(kAudioHardwarePropertyDevices)) ?? []
         let builtIn = devices.first { id in
             (try? id.read(kAudioDevicePropertyTransportType, default: UInt32(0))) == kAudioDeviceTransportTypeBuiltIn
                 && hasOutput(id)
         }
-        return builtIn ?? output
+        if let builtIn { return builtIn }
+        if let system = try? AudioObjectID.defaultSystemOutputDevice(), isWired(system) { return system }
+        return output
     }
 
-    /// Bluetooth oder AirPlay – solche Ausgaben vertragen sich nicht mit Taktgeber und Echounterdrückung.
-    static func isWireless(_ device: AudioDeviceID) -> Bool {
-        let transport = (try? device.read(kAudioDevicePropertyTransportType, default: UInt32(0))) ?? 0
-        return [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE,
-                kAudioDeviceTransportTypeAirPlay].contains(transport)
+    /// Sicher kabelgebunden (eingebaut, USB, HDMI/DisplayPort, Thunderbolt …). Alles andere – Bluetooth,
+    /// AirPlay, virtuelle Geräte oder ein nicht lesbarer Typ – gilt als unzuverlässig.
+    static func isWired(_ device: AudioDeviceID) -> Bool {
+        guard device != kAudioObjectUnknown,
+              let transport = try? device.read(kAudioDevicePropertyTransportType, default: UInt32(0)) else { return false }
+        return [kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeHDMI,
+                kAudioDeviceTransportTypeDisplayPort, kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypePCI,
+                kAudioDeviceTransportTypeFireWire].contains(transport)
     }
 
-    /// Ist die aktuelle Ausgabe drahtlos? Geprüft wird die normale Ausgabe (dorthin spielen Teams & Co.)
-    /// und die Ausgabe für Hinweistöne. Früher nur Letztere: Lief der Ton über einen Bluetooth-Lautsprecher,
-    /// die Hinweistöne aber über den Mac, blieb die Echounterdrückung an und das Mikro stumm.
+    /// Bluetooth, AirPlay oder unbekannt – verträgt sich nicht mit Taktgeber und Echounterdrückung.
+    static func isWireless(_ device: AudioDeviceID) -> Bool { !isWired(device) }
+
+    /// Ist die aktuelle Ausgabe nicht sicher kabelgebunden? Geprüft wird die normale Ausgabe (dorthin
+    /// spielen Teams & Co.) und die Ausgabe für Hinweistöne.
     static var outputIsWireless: Bool {
         let devices = [try? AudioObjectID.defaultOutputDevice(), try? AudioObjectID.defaultSystemOutputDevice()]
-        return devices.contains { $0.map(isWireless) ?? false }
+        return devices.contains { $0.map(isWireless) ?? true }
     }
 
     private static func hasOutput(_ id: AudioDeviceID) -> Bool {
