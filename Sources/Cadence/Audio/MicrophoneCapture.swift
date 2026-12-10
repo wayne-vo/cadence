@@ -53,10 +53,11 @@ final class MicrophoneCapture {
         let input = engine.inputNode
         // Eingangsgerät immer ausdrücklich setzen, auch wenn es der Standard ist. Sonst baut die Engine
         // ein Aggregate aus Standard-Eingang und -Ausgabe, dessen Takt dann z. B. ein Bluetooth-Lautsprecher
-        // ist – jedes Öffnen und Schließen durch Teams stört dann das Mikro. Nicht bei Echounterdrückung,
-        // die braucht genau dieses Paar.
+        // ist – jedes Öffnen und Schließen durch Teams stört dann das Mikro. Mit Echounterdrückung nur
+        // bei einem anderen als dem Standard-Mikro (wie bisher), sie braucht das Paar aus Ein- und Ausgabe.
         let explicitDevice = settings.deviceUID.flatMap(InputDevices.device(uid:)) ?? InputDevices.defaultInput()
-        if !settings.voiceProcessing, var deviceID = explicitDevice, deviceID != kAudioObjectUnknown,
+        if var deviceID = explicitDevice, deviceID != kAudioObjectUnknown,
+           !settings.voiceProcessing || deviceID != InputDevices.defaultInput(),
            let unit = input.audioUnit {
             try check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                            &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)),
