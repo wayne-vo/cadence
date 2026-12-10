@@ -43,7 +43,7 @@ final class SystemAudioTap {
     /// Solche Geräte schlafen ein oder wechseln den Modus (z. B. durch die Echounterdrückung),
     /// dann bliebe der Tap stumm. In dem Fall lieber die eingebauten Lautsprecher nehmen.
     static func clockDevice() throws -> AudioDeviceID {
-        let output = try AudioObjectID.defaultSystemOutputDevice()
+        let output = try AudioObjectID.defaultOutputDevice()
         guard isWireless(output) else { return output }
         let devices = (try? AudioObjectID.system.readArray(kAudioHardwarePropertyDevices)) ?? []
         let builtIn = devices.first { id in
@@ -60,9 +60,12 @@ final class SystemAudioTap {
                 kAudioDeviceTransportTypeAirPlay].contains(transport)
     }
 
-    /// Ist die aktuelle Standard-Ausgabe drahtlos?
+    /// Ist die aktuelle Ausgabe drahtlos? Geprüft wird die normale Ausgabe (dorthin spielen Teams & Co.)
+    /// und die Ausgabe für Hinweistöne. Früher nur Letztere: Lief der Ton über einen Bluetooth-Lautsprecher,
+    /// die Hinweistöne aber über den Mac, blieb die Echounterdrückung an und das Mikro stumm.
     static var outputIsWireless: Bool {
-        (try? AudioObjectID.defaultSystemOutputDevice()).map(isWireless) ?? false
+        let devices = [try? AudioObjectID.defaultOutputDevice(), try? AudioObjectID.defaultSystemOutputDevice()]
+        return devices.contains { $0.map(isWireless) ?? false }
     }
 
     private static func hasOutput(_ id: AudioDeviceID) -> Bool {
@@ -134,8 +137,7 @@ final class SystemAudioTap {
             try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInputData, _, _, _ in
                 let now = Date()
                 lastBuffer.withLock { $0 = now }
-                guard let source = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: inInputData, deallocator: nil),
-                      let copy = source.deepCopy() else { return }
+                guard let copy = Self.tapBuffer(from: inInputData, format: format) else { return }
                 if copy.containsSound { lastSound.withLock { $0 = now } }
                 handler(copy)
             }, "IOProc anlegen")
@@ -146,6 +148,36 @@ final class SystemAudioTap {
             stop()
             throw error
         }
+    }
+
+    /// Kopiert die Samples des Taps aus dem Callback. Das Aggregate kann neben dem Tap weitere Streams
+    /// liefern (z. B. den Eingang des Taktgebers); dann passt die Zahl der Puffer nicht zum Tap-Format,
+    /// und AVAudioPCMBuffer verwirft alles – der Systemton bliebe leer. Die Tap-Streams stehen am Ende.
+    static func tapBuffer(from input: UnsafePointer<AudioBufferList>, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        let expected = format.isInterleaved ? 1 : Int(format.channelCount)
+        if list.count == expected {
+            return AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil)?.deepCopy()
+        }
+        // Tap meldet „interleaved“, liefert aber je Kanal einen eigenen Puffer.
+        if format.isInterleaved, list.count == Int(format.channelCount), list.allSatisfy({ $0.mNumberChannels == 1 }),
+           let planar = AVAudioFormat(commonFormat: format.commonFormat, sampleRate: format.sampleRate,
+                                      channels: format.channelCount, interleaved: false) {
+            return AVAudioPCMBuffer(pcmFormat: planar, bufferListNoCopy: input, deallocator: nil)?.deepCopy()
+        }
+        guard expected > 0, list.count > expected else { return nil }
+        let picked = Array(list.suffix(expected))
+        let bytesPerFrame = Int(format.streamDescription.pointee.mBytesPerFrame)
+        guard bytesPerFrame > 0 else { return nil }
+        let frames = AVAudioFrameCount(Int(picked[0].mDataByteSize) / bytesPerFrame)
+        guard frames > 0, let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
+        copy.frameLength = frames
+        let destination = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        for (source, target) in zip(picked, destination) {
+            guard let sData = source.mData, let dData = target.mData else { continue }
+            memcpy(dData, sData, Int(min(source.mDataByteSize, target.mDataByteSize)))
+        }
+        return copy
     }
 
     private static func globalTap() -> CATapDescription {

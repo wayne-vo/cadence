@@ -68,6 +68,8 @@ final class RecordingController: ObservableObject {
     }
     private var startDate = Date()
     private var liveTranscriptionWorked = true
+    /// Läuft das Mikro gerade mit Echounterdrückung? Liefert sie nur Stille, startet Cadence es ohne neu.
+    private var micUsesVoiceProcessing = false
 
     // Live-Stimmerkennung
     private var liveDiarizationContinuation: AsyncStream<SpeechChunk>.Continuation?
@@ -175,18 +177,9 @@ final class RecordingController: ObservableObject {
             fail(String(localized: "Systemaudio konnte nicht aufgenommen werden: \(error.localizedDescription)\n\nPrüfe Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme."))
             return
         }
-        if let micRecorder = micTrack {
+        if micTrack != nil {
             do {
-                // Echounterdrückung koppelt das Mikro an die Ausgabe. Mit Bluetooth- oder AirPlay-Lautsprechern
-                // liefert sie nur Stille – dann ohne aufnehmen, damit Cadence unabhängig von der Ausgabe läuft.
-                let voiceProcessing = defaults.bool(forKey: SettingsKey.voiceProcessing) && !SystemAudioTap.outputIsWireless
-                let deviceUID = defaults.string(forKey: SettingsKey.microphoneDevice).flatMap { $0.isEmpty ? nil : $0 }
-                let muted = micMuteFlag
-                try microphone.start(voiceProcessing: voiceProcessing, deviceUID: deviceUID) { buffer in
-                    // Stumm: Stille schreiben statt nichts, damit die Spur zeitlich synchron bleibt.
-                    if muted.withLock({ $0 }) { buffer.silence() }
-                    micRecorder.append(buffer)
-                }
+                try startMicrophone(voiceProcessing: Self.voiceProcessingPossible)
             } catch {
                 // Kein Grund, die ganze Aufnahme abzubrechen: Der Ton der App läuft weiter.
                 micTrack = nil
@@ -629,6 +622,31 @@ final class RecordingController: ObservableObject {
         phase = .idle
     }
 
+    /// Echounterdrückung nur, wenn sie eingeschaltet ist und weder Ausgabe noch Mikrofon drahtlos sind.
+    /// Mit Bluetooth- oder AirPlay-Geräten scheitert Apples Sprachverarbeitung und liefert nur Stille.
+    private static var voiceProcessingPossible: Bool {
+        guard UserDefaults.standard.bool(forKey: SettingsKey.voiceProcessing) else { return false }
+        return !SystemAudioTap.outputIsWireless && !inputIsWireless
+    }
+
+    private static var inputIsWireless: Bool {
+        let uid = UserDefaults.standard.string(forKey: SettingsKey.microphoneDevice).flatMap { $0.isEmpty ? nil : $0 }
+        guard let device = uid.flatMap(InputDevices.device(uid:)) ?? InputDevices.defaultInput() else { return false }
+        return SystemAudioTap.isWireless(device)
+    }
+
+    private func startMicrophone(voiceProcessing: Bool) throws {
+        guard let micRecorder = micTrack else { return }
+        let deviceUID = UserDefaults.standard.string(forKey: SettingsKey.microphoneDevice).flatMap { $0.isEmpty ? nil : $0 }
+        let muted = micMuteFlag
+        try microphone.start(voiceProcessing: voiceProcessing, deviceUID: deviceUID) { buffer in
+            // Stumm: Stille schreiben statt nichts, damit die Spur zeitlich synchron bleibt.
+            if muted.withLock({ $0 }) { buffer.silence() }
+            micRecorder.append(buffer)
+        }
+        micUsesVoiceProcessing = voiceProcessing
+    }
+
     private func startSystemTap() throws {
         let systemRecorder = systemTrack
         try systemTap.start(target: systemTarget) { buffer in systemRecorder?.append(buffer) }
@@ -683,8 +701,17 @@ final class RecordingController: ObservableObject {
             }
         }
         // Mikrofon: Ein echtes Mikro rauscht immer ein wenig. Absolute Stille heißt, es kommt nichts an.
-        if micTrack != nil, !micMuted, Date().timeIntervalSince(lastMicSound) > 10 {
-            let echo = UserDefaults.standard.bool(forKey: SettingsKey.voiceProcessing) && !SystemAudioTap.outputIsWireless
+        if micTrack != nil, !micMuted, micUsesVoiceProcessing, Date().timeIntervalSince(lastMicSound) > 6 {
+            // Echounterdrückung liefert nur Nullen (z. B. Bluetooth-Gerät gewechselt): ohne sie neu starten.
+            microphone.stop()
+            lastMicSound = Date()
+            do {
+                try startMicrophone(voiceProcessing: false)
+            } catch {
+                audioWarning = String(localized: "Mikrofon konnte nicht gestartet werden: \(error.localizedDescription)")
+            }
+        } else if micTrack != nil, !micMuted, Date().timeIntervalSince(lastMicSound) > 10 {
+            let echo = micUsesVoiceProcessing
             audioWarning = echo
                 ? String(localized: "Dein Mikrofon liefert keinen Ton. Das passiert oft mit Echounterdrückung und Bluetooth-Geräten. Schalte sie in den Einstellungen aus oder wähle ein anderes Mikrofon.")
                 : String(localized: "Dein Mikrofon liefert keinen Ton. Prüfe, ob das richtige Mikrofon ausgewählt und nicht stummgeschaltet ist.")

@@ -55,6 +55,12 @@ extension AudioObjectID {
         return list
     }
 
+    /// Ausgabe für Musik, Meetings usw. (Systemeinstellungen → Ton → Ausgabe).
+    static func defaultOutputDevice() throws -> AudioDeviceID {
+        try AudioObjectID.system.read(kAudioHardwarePropertyDefaultOutputDevice, default: AudioDeviceID(kAudioObjectUnknown))
+    }
+
+    /// Ausgabe nur für Hinweistöne – kann ein anderes Gerät sein als die normale Ausgabe.
     static func defaultSystemOutputDevice() throws -> AudioDeviceID {
         try AudioObjectID.system.read(kAudioHardwarePropertyDefaultSystemOutputDevice, default: AudioDeviceID(kAudioObjectUnknown))
     }
