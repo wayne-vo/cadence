@@ -33,7 +33,7 @@ final class AudioTrackRecorder {
     init(source: AudioSource, fileURL: URL?) throws {
         self.source = source
         self.queue = DispatchQueue(label: "cadence.track.\(source.rawValue)", qos: .userInitiated)
-        self.chunker = SpeechChunker(source: source, configuration: .live)
+        self.chunker = SpeechChunker(source: source, configuration: .for(source, live: true))
         if let fileURL {
             let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,

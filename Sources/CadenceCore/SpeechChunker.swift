@@ -56,6 +56,20 @@ public struct SpeechChunker: Sendable {
             configuration.maxChunkDuration = 8
             return configuration
         }
+
+        /// Fürs eigene Mikrofon: empfindlicher. Leise Mikros (Webcam, Teams senkt die Empfindlichkeit)
+        /// liegen mit der Stimme nur gut doppelt so hoch wie das Grundrauschen; bei Faktor 3 fiel
+        /// alles nach dem ersten Satz unter die Schwelle.
+        public func forMicrophone() -> Configuration {
+            var configuration = self
+            configuration.noiseFactor = 2.0
+            return configuration
+        }
+
+        public static func `for`(_ source: AudioSource, live: Bool) -> Configuration {
+            let base = live ? Configuration.live : Configuration()
+            return source == .microphone ? base.forMicrophone() : base
+        }
     }
 
     public let source: AudioSource
