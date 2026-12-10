@@ -71,9 +71,19 @@ final class SystemAudioTap {
 
     /// Ist die aktuelle Ausgabe nicht sicher kabelgebunden? Geprüft wird die normale Ausgabe (dorthin
     /// spielen Teams & Co.) und die Ausgabe für Hinweistöne.
+    /// Zusätzlich zählt jedes drahtlose Ausgabegerät, das gerade von irgendeiner App benutzt wird:
+    /// Teams & Co. haben eine eigene Lautsprecher-Einstellung und spielen oft nicht über die Standard-Ausgabe.
     static var outputIsWireless: Bool {
         let devices = [try? AudioObjectID.defaultOutputDevice(), try? AudioObjectID.defaultSystemOutputDevice()]
-        return devices.contains { $0.map(isWireless) ?? true }
+        if devices.contains(where: { $0.map(isWireless) ?? true }) { return true }
+        let all = (try? AudioObjectID.system.readArray(kAudioHardwarePropertyDevices)) ?? []
+        return all.contains { id in
+            let transport = (try? id.read(kAudioDevicePropertyTransportType, default: UInt32(0))) ?? 0
+            return hasOutput(id)
+                && [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE,
+                    kAudioDeviceTransportTypeAirPlay].contains(transport)
+                && ((try? id.read(kAudioDevicePropertyDeviceIsRunningSomewhere, default: UInt32(0))) ?? 0) != 0
+        }
     }
 
     private static func hasOutput(_ id: AudioDeviceID) -> Bool {
